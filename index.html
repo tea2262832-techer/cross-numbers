@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cross Numbers</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;900&family=Orbitron:wght@400;700;900&display=swap');
+
+        body {
+            font-family: 'Orbitron', 'M PLUS Rounded 1c', sans-serif;
+            background-color: #050505;
+            background-image: 
+                linear-gradient(rgba(0, 255, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 255, 255, 0.03) 1px, transparent 1px);
+            background-size: 20px 20px;
+            color: #e2e8f0;
+        }
+
+        /* 3Dカードフリップ用スタイル */
+        .card {
+            perspective: 1000px;
+        }
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1);
+            transform-style: preserve-3d;
+        }
+        .card.flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+        .card-front, .card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+        }
+        
+        /* サイバーパンク風カードデザイン */
+        .card-front {
+            background-color: #0f172a;
+            border: 1px solid #1e293b;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #334155;
+            z-index: 2;
+            /* パターン */
+            background-image: radial-gradient(#1e293b 15%, transparent 16%);
+            background-size: 8px 8px;
+        }
+        .card-back {
+            transform: rotateY(180deg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 900;
+            font-size: clamp(16px, 5vmin, 36px); 
+            z-index: 1;
+            background-color: #000;
+            letter-spacing: 0.05em;
+        }
+        
+        /* ネオン発光エフェクト */
+        .neon-blue {
+            color: #00f3ff;
+            border: 2px solid #00f3ff;
+            box-shadow: 0 0 5px rgba(0, 243, 255, 0.5), inset 0 0 5px rgba(0, 243, 255, 0.2);
+            text-shadow: 0 0 5px rgba(0, 243, 255, 0.8);
+        }
+        .neon-pink {
+            color: #ff00ff;
+            border: 2px solid #ff00ff;
+            box-shadow: 0 0 5px rgba(255, 0, 255, 0.5), inset 0 0 5px rgba(255, 0, 255, 0.2);
+            text-shadow: 0 0 5px rgba(255, 0, 255, 0.8);
+        }
+        .neon-yellow {
+            color: #ffea00;
+            border: 2px solid #ffea00;
+            background-color: rgba(255, 234, 0, 0.1);
+            box-shadow: 0 0 10px rgba(255, 234, 0, 0.6);
+            text-shadow: 0 0 5px rgba(255, 234, 0, 0.8);
+        }
+
+        /* ハイライト時の拡大用 */
+        .highlight-effect {
+            transform: rotateY(180deg) scale(1.15) !important;
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.6), inset 0 0 10px rgba(0, 255, 0, 0.3) !important;
+            border-color: #4ade80 !important;
+            z-index: 50 !important;
+            background-color: rgba(0, 20, 0, 0.8) !important;
+        }
+
+        /* 取得後の非表示アニメーション */
+        .piece-hidden {
+            opacity: 0;
+            pointer-events: none;
+            transform: scale(0.0);
+            transition: all 0.4s ease-out;
+            filter: blur(10px);
+        }
+
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar {
+            width: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background-color: #334155;
+            border-radius: 2px;
+        }
+
+        /* グリッチ風テキストエフェクト（タイトル用） */
+        .glitch-text {
+            text-shadow: 2px 0 #ff00ff, -2px 0 #00f3ff;
+        }
+        
+        /* HUDパネルスタイル */
+        .hud-panel {
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid #334155;
+            box-shadow: 0 0 15px rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(5px);
+        }
+    </style>
+</head>
+<body class="h-screen w-screen overflow-hidden flex flex-row text-slate-200 select-none">
+
+    <!-- 左側：ゲームボードエリア (65%) -->
+    <div class="w-[65%] h-full flex flex-col items-center justify-center p-4 sm:p-6 relative">
+        <!-- ターン表示 -->
+        <div id="board-header" class="mb-2 sm:mb-4 text-base sm:text-xl font-bold h-8 text-cyan-400 transition-opacity duration-300 opacity-0 text-center w-full truncate tracking-widest" style="text-shadow: 0 0 8px rgba(34, 211, 238, 0.6);">
+            PLAYER 1 TURN >> HORIZONTAL
+        </div>
+        
+        <!-- ボードコンテナ -->
+        <div id="board-container" class="w-full max-w-[85vh] aspect-square grid grid-cols-6 grid-rows-6 gap-1.5 sm:gap-3 p-1 border border-slate-700 bg-slate-900/50 shadow-[0_0_30px_rgba(0,0,0,0.8)]">
+            <!-- JavaScriptでセルを生成 -->
+        </div>
+    </div>
+
+    <!-- 右側：ステータス＆情報エリア (35%) -->
+    <div class="w-[35%] h-full bg-slate-900/90 border-l border-cyan-900/50 flex flex-col z-10 shadow-[0_0_50px_rgba(0,255,255,0.1)]">
+        <!-- ヘッダー -->
+        <div class="p-4 sm:p-6 border-b border-slate-800 bg-black/40">
+            <h1 class="text-3xl sm:text-4xl font-black text-white tracking-widest glitch-text font-[Orbitron]">CROSS NUMBERS</h1>
+            <p class="text-xs sm:text-sm text-cyan-600 mt-1 font-mono tracking-wider">>> CYBERNETIC MATH BATTLE</p>
+        </div>
+
+        <!-- コントロール -->
+        <div class="p-4 flex flex-col sm:flex-row justify-between items-center gap-2 border-b border-slate-800">
+            <div id="turn-indicator" class="text-sm sm:text-lg font-bold text-slate-400 flex items-center gap-2 truncate font-[Orbitron]">
+                <span class="w-2 h-2 bg-slate-600 inline-block animate-pulse flex-shrink-0 shadow-[0_0_5px_currentColor]"></span>
+                STANDBY
+            </div>
+            <button onclick="showMenu()" class="w-full sm:w-auto px-4 py-2 border border-slate-600 hover:border-cyan-400 text-slate-400 hover:text-cyan-400 bg-transparent hover:bg-cyan-900/20 text-xs sm:text-sm font-bold transition-all uppercase tracking-wider">
+                System Reset
+            </button>
+        </div>
+
+        <!-- Player 1 Info -->
+        <div id="panel-p1" class="flex-1 p-4 sm:p-6 flex flex-col border-b border-slate-800 transition-all duration-300 bg-black/20 overflow-hidden relative">
+            <div class="absolute top-0 right-0 p-1 opacity-20 text-4xl font-[Orbitron] font-bold">P1</div>
+            <div class="flex justify-between items-start mb-2 sm:mb-4 relative z-10">
+                <div class="overflow-hidden">
+                    <h2 id="name-p1" class="text-lg sm:text-xl font-bold text-cyan-300 truncate font-[Orbitron]">Player 1</h2>
+                    <span class="text-[10px] sm:text-xs font-bold px-2 py-0.5 border border-cyan-800 text-cyan-600 mt-1 inline-block whitespace-nowrap bg-black/50">INIT: HORIZONTAL</span>
+                </div>
+                <div class="text-right flex-shrink-0 ml-2">
+                    <span class="text-xs sm:text-sm text-slate-500 block mb-[-5px] font-mono">TOTAL</span>
+                    <span id="score-p1" class="text-3xl sm:text-4xl font-black text-white font-[Orbitron]" style="text-shadow: 0 0 10px rgba(0,255,255,0.5);">0</span>
+                </div>
+            </div>
+            <div class="flex-1 overflow-y-auto min-h-[50px] scrollbar-thin">
+                <div id="history-p1" class="flex flex-wrap gap-1 content-start font-mono"></div>
+            </div>
+        </div>
+
+        <!-- Player 2 Info -->
+        <div id="panel-p2" class="flex-1 p-4 sm:p-6 flex flex-col transition-all duration-300 bg-black/20 overflow-hidden relative">
+            <div class="absolute top-0 right-0 p-1 opacity-20 text-4xl font-[Orbitron] font-bold">P2</div>
+            <div class="flex justify-between items-start mb-2 sm:mb-4 relative z-10">
+                <div class="overflow-hidden">
+                    <h2 id="name-p2" class="text-lg sm:text-xl font-bold text-pink-300 truncate font-[Orbitron]">Player 2</h2>
+                    <span class="text-[10px] sm:text-xs font-bold px-2 py-0.5 border border-pink-800 text-pink-600 mt-1 inline-block whitespace-nowrap bg-black/50">INIT: VERTICAL</span>
+                </div>
+                <div class="text-right flex-shrink-0 ml-2">
+                    <span class="text-xs sm:text-sm text-slate-500 block mb-[-5px] font-mono">TOTAL</span>
+                    <span id="score-p2" class="text-3xl sm:text-4xl font-black text-white font-[Orbitron]" style="text-shadow: 0 0 10px rgba(255,0,255,0.5);">0</span>
+                </div>
+            </div>
+            <div class="flex-1 overflow-y-auto min-h-[50px] scrollbar-thin">
+                <div id="history-p2" class="flex flex-wrap gap-1 content-start font-mono"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- メニューモーダル -->
+    <div id="menu-modal" class="absolute inset-0 bg-black/80 z-50 flex items-center justify-center backdrop-blur-md transition-opacity duration-300">
+        <div class="hud-panel p-6 sm:p-8 w-full max-w-sm sm:max-w-md transform scale-100 transition-transform duration-300 mx-4 relative border border-cyan-500/30">
+            <!-- 装飾的なコーナー -->
+            <div class="absolute top-0 left-0 w-4 h-4 border-t-2 border-l-2 border-cyan-500"></div>
+            <div class="absolute top-0 right-0 w-4 h-4 border-t-2 border-r-2 border-cyan-500"></div>
+            <div class="absolute bottom-0 left-0 w-4 h-4 border-b-2 border-l-2 border-cyan-500"></div>
+            <div class="absolute bottom-0 right-0 w-4 h-4 border-b-2 border-r-2 border-cyan-500"></div>
+
+            <div class="text-center mb-6">
+                <h2 class="text-4xl sm:text-5xl font-black text-white mb-2 font-[Orbitron] glitch-text tracking-widest">CROSS NUMBERS</h2>
+                <button onclick="showRules()" class="text-sm text-cyan-400 hover:text-cyan-200 font-bold tracking-widest uppercase hover:underline cursor-pointer">
+                    >> ルールの確認
+                </button>
+            </div>
+            <div class="space-y-3 font-[Orbitron]">
+                <button onclick="startGame('pvp')" class="w-full py-4 px-6 border border-cyan-600 bg-cyan-900/20 text-cyan-400 hover:bg-cyan-500 hover:text-black font-bold text-lg transition-all hover:shadow-[0_0_15px_cyan] uppercase tracking-wider">
+                    PvP Mode
+                </button>
+                <div class="relative py-2">
+                    <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-slate-700"></div></div>
+                    <div class="relative flex justify-center"><span class="bg-black px-4 text-xs sm:text-sm text-slate-500 font-bold">VS CPU</span></div>
+                </div>
+                <button onclick="startGame('cpu-easy')" class="w-full py-3 px-6 border border-green-600 bg-green-900/20 text-green-400 hover:bg-green-500 hover:text-black font-bold transition-all hover:shadow-[0_0_15px_lime] uppercase">
+                    Level 1 <span class="text-xs opacity-70 ml-2">// NOVICE</span>
+                </button>
+                <button onclick="startGame('cpu-normal')" class="w-full py-3 px-6 border border-yellow-600 bg-yellow-900/20 text-yellow-400 hover:bg-yellow-500 hover:text-black font-bold transition-all hover:shadow-[0_0_15px_yellow] uppercase">
+                    Level 2 <span class="text-xs opacity-70 ml-2">// NORMAL</span>
+                </button>
+                <button onclick="startGame('cpu-hard')" class="w-full py-3 px-6 border border-red-600 bg-red-900/20 text-red-500 hover:bg-red-500 hover:text-black font-bold transition-all hover:shadow-[0_0_15px_red] uppercase">
+                    Level 3 <span class="text-xs opacity-70 ml-2">// EXPERT</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 遊び方（ルール）モーダル -->
+    <div id="rules-modal" class="absolute inset-0 bg-black/90 z-[60] hidden flex items-center justify-center backdrop-blur-md transition-opacity duration-300 opacity-0">
+        <div class="hud-panel p-6 sm:p-8 w-full max-w-lg mx-4 transform scale-100 max-h-[90vh] overflow-y-auto border border-slate-600">
+            <h2 class="text-2xl font-black text-white mb-4 text-center border-b border-slate-700 pb-2 font-[Orbitron] tracking-widest">ルールの確認</h2>
+            <div class="space-y-4 text-slate-300 text-sm sm:text-base leading-relaxed font-mono">
+                <div>
+                    <h3 class="font-bold text-lg text-cyan-400 mb-1">>> どんなゲーム？</h3>
+                    <p>盤面の数字を取り合って、<span class="font-bold text-pink-500">合計点が高い方が勝ち</span>です。</p>
+                </div>
+                <div>
+                    <h3 class="font-bold text-lg text-cyan-400 mb-1">>> 遊び方</h3>
+                    <ul class="list-disc list-inside space-y-1 pl-2">
+                        <li>最初は<span class="font-bold text-yellow-400">黄色の[＋]</span>がある「横の列」から好きな数字を選びます。</li>
+                        <li>次は、相手が選んだ場所から「縦の列」にある数字を選びます。</li>
+                        <li>これを「横」→「縦」→「横」...と交互に繰り返します。</li>
+                        <li>取れる数字がなくなったらゲーム終了です。</li>
+                    </ul>
+                </div>
+                <div>
+                    <h3 class="font-bold text-lg text-cyan-400 mb-1">>> モードと難易度</h3>
+                    <div class="space-y-2 pl-2">
+                        <p><span class="text-white font-bold">PvP Mode:</span> 友達と二人で対戦します。</p>
+                        <p><span class="text-white font-bold">VS CPU:</span> コンピューターと対戦します。</p>
+                        <ul class="list-none space-y-1 pl-2 text-xs sm:text-sm text-slate-400">
+                            <li><span class="text-green-400">Level 1 (NOVICE):</span> 目の前にある一番大きい数字を狙ってきます。</li>
+                            <li><span class="text-yellow-400">Level 2 (NORMAL):</span> あなたが次に取る数字も考えて動きます。</li>
+                            <li><span class="text-red-500">Level 3 (EXPERT):</span> 3手先まで読んでくる強敵です。</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+            <button onclick="hideRules()" class="w-full mt-6 py-3 border border-slate-500 text-slate-400 hover:bg-slate-700 hover:text-white font-bold transition-colors uppercase tracking-widest">
+                閉じる
+            </button>
+        </div>
+    </div>
+
+    <!-- お知らせオーバーレイ -->
+    <div id="overlay" class="absolute inset-0 bg-black/60 z-40 hidden flex items-center justify-center backdrop-blur-sm transition-opacity duration-300 opacity-0 pointer-events-none">
+        <div id="overlay-content" class="hud-panel px-8 sm:px-10 py-6 sm:py-8 text-center transform scale-90 transition-transform duration-300 mx-4 max-w-md w-full border border-cyan-500">
+            <h2 id="overlay-title" class="text-2xl sm:text-3xl font-black text-white mb-2 font-[Orbitron] tracking-widest"></h2>
+            <p id="overlay-desc" class="text-cyan-400 text-base sm:text-lg font-bold font-mono"></p>
+        </div>
+    </div>
+
+    <script>
+        // --- 設定と初期データ ---
+        const CONFIG = {
+            positive: [1,1,1, 2,2,2, 3,3,3, 4,4, 5,5, 6,6, 7,7, 8,8, 9,9, 10], // 計22枚
+            negative: [-1,-1, -2,-2, -3,-3, -4, -5, -6, -7, -8, -9, -10]        // 計13枚
+            // 合計35枚 + トークン(+)1枚 = 36枚
+        };
+
+        let board = []; 
+        let tokenPos = { r: -1, c: -1 };
+        let currentTurn = 0; 
+        let players = []; 
+        let gameState = 'menu'; 
+        let isInputLocked = false;
+
+        // --- DOM要素 ---
+        const boardContainer = document.getElementById('board-container');
+        const menuModal = document.getElementById('menu-modal');
+        const rulesModal = document.getElementById('rules-modal');
+        const overlay = document.getElementById('overlay');
+        const overlayTitle = document.getElementById('overlay-title');
+        const overlayDesc = document.getElementById('overlay-desc');
+        const boardHeader = document.getElementById('board-header');
+        const turnIndicator = document.getElementById('turn-indicator');
+        const scoreUI = [document.getElementById('score-p1'), document.getElementById('score-p2')];
+        const historyUI = [document.getElementById('history-p1'), document.getElementById('history-p2')];
+        const nameUI = [document.getElementById('name-p1'), document.getElementById('name-p2')];
+        const panelUI = [document.getElementById('panel-p1'), document.getElementById('panel-p2')];
+
+        // --- 初期化処理 ---
+        function initDOM() {
+            boardContainer.innerHTML = '';
+            for (let r = 0; r < 6; r++) {
+                for (let c = 0; c < 6; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'card w-full h-full cursor-pointer'; 
+                    cell.id = `cell-${r}-${c}`;
+                    cell.onclick = () => handleCellClick(r, c);
+                    
+                    cell.innerHTML = `
+                        <div class="card-inner" id="inner-${r}-${c}">
+                            <div class="card-front">
+                                <div class="w-full h-full border border-slate-700/50 flex items-center justify-center">
+                                    <div class="w-2 h-2 bg-slate-800 rounded-full"></div>
+                                </div>
+                            </div>
+                            <div class="card-back" id="back-${r}-${c}">
+                            </div>
+                        </div>
+                    `;
+                    boardContainer.appendChild(cell);
+                }
+            }
+        }
+
+        function showMenu() {
+            gameState = 'menu';
+            menuModal.style.display = 'flex';
+            setTimeout(() => {
+                menuModal.classList.remove('opacity-0');
+            }, 10);
+        }
+
+        function hideMenu() {
+            menuModal.classList.add('opacity-0');
+            setTimeout(() => {
+                menuModal.style.display = 'none';
+            }, 300);
+        }
+
+        function showRules() {
+            rulesModal.style.display = 'flex';
+            setTimeout(() => {
+                rulesModal.classList.remove('opacity-0');
+            }, 10);
+        }
+
+        function hideRules() {
+            rulesModal.classList.add('opacity-0');
+            setTimeout(() => {
+                rulesModal.style.display = 'none';
+            }, 300);
+        }
+
+        // --- ゲーム開始 ---
+        function startGame(mode) {
+            hideMenu();
+            gameState = 'init';
+            isInputLocked = true;
+            boardHeader.style.opacity = '0';
+            
+            // プレイヤー設定
+            const isPlayerFirst = Math.random() < 0.5;
+            let startMessageTitle = "";
+            let startMessageDesc = "";
+
+            if (mode === 'pvp') {
+                players = [
+                    { name: 'PLAYER 1', type: 'human', score: 0, history: [] },
+                    { name: 'PLAYER 2', type: 'human', score: 0, history: [] }
+                ];
+                startMessageTitle = "PLAYER 1 : FIRST";
+                startMessageDesc = "MODE: HORIZONTAL";
+            } else {
+                let diffLabel = mode === 'cpu-easy' ? 'Lv.1' : (mode === 'cpu-normal' ? 'Lv.2' : 'Lv.3');
+                if (isPlayerFirst) {
+                    players = [
+                        { name: 'YOU', type: 'human', score: 0, history: [] },
+                        { name: `CPU ${diffLabel}`, type: 'cpu', level: mode, score: 0, history: [] }
+                    ];
+                    startMessageTitle = "YOU : FIRST";
+                    startMessageDesc = "MODE: HORIZONTAL";
+                } else {
+                    players = [
+                        { name: `CPU ${diffLabel}`, type: 'cpu', level: mode, score: 0, history: [] },
+                        { name: 'YOU', type: 'human', score: 0, history: [] }
+                    ];
+                    startMessageTitle = "CPU : FIRST";
+                    startMessageDesc = "MODE: VERTICAL (WAIT)";
+                }
+            }
+
+            nameUI[0].innerText = players[0].name;
+            nameUI[1].innerText = players[1].name;
+            currentTurn = 0; 
+
+            generateBoard();
+            initDOM();
+            syncBoardDOM(); 
+
+            showOverlay(startMessageTitle, startMessageDesc);
+
+            setTimeout(() => {
+                hideOverlay();
+                revealBoard();
+            }, 2500);
+        }
+
+        function generateBoard() {
+            let pieces = [...CONFIG.positive, ...CONFIG.negative];
+            for (let i = pieces.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [pieces[i], pieces[j]] = [pieces[j], pieces[i]];
+            }
+            
+            pieces.push('token');
+            for (let i = pieces.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [pieces[i], pieces[j]] = [pieces[j], pieces[i]];
+            }
+
+            board = [];
+            let index = 0;
+            for (let r = 0; r < 6; r++) {
+                let row = [];
+                for (let c = 0; c < 6; c++) {
+                    const val = pieces[index++];
+                    if (val === 'token') {
+                        row.push({ id: index, value: null, isToken: true, isEmpty: false });
+                        tokenPos = { r, c };
+                    } else {
+                        row.push({ id: index, value: val, isToken: false, isEmpty: false });
+                    }
+                }
+                board.push(row);
+            }
+        }
+
+        function revealBoard() {
+            for (let r = 0; r < 6; r++) {
+                for (let c = 0; c < 6; c++) {
+                    const card = document.getElementById(`cell-${r}-${c}`);
+                    card.classList.add('flipped');
+                }
+            }
+            
+            setTimeout(() => {
+                gameState = 'playing';
+                startTurn();
+            }, 600);
+        }
+
+        // --- 描画の同期 (Cyberpunk Style Update) ---
+        function syncBoardDOM() {
+            // スコアと履歴の更新
+            for(let i=0; i<2; i++) {
+                scoreUI[i].innerText = players[i].score;
+                historyUI[i].innerHTML = players[i].history.map(v => {
+                    // ネオンカラーの履歴チップ
+                    const colorClass = v > 0 
+                        ? 'border border-cyan-500 text-cyan-400 bg-cyan-900/30 shadow-[0_0_5px_cyan]' 
+                        : 'border border-pink-500 text-pink-500 bg-pink-900/30 shadow-[0_0_5px_magenta]';
+                    return `<span class="inline-flex w-6 h-6 sm:w-8 sm:h-8 ${colorClass} items-center justify-center font-bold text-xs sm:text-sm font-[Orbitron]">${v}</span>`;
+                }).join('');
+            }
+
+            // セルの状態更新
+            for (let r = 0; r < 6; r++) {
+                for (let c = 0; c < 6; c++) {
+                    const cellData = board[r][c];
+                    const inner = document.getElementById(`inner-${r}-${c}`);
+                    const back = document.getElementById(`back-${r}-${c}`);
+                    const card = document.getElementById(`cell-${r}-${c}`);
+
+                    if (cellData.isEmpty) {
+                        inner.classList.add('piece-hidden');
+                        card.classList.remove('cursor-pointer');
+                        card.classList.add('cursor-default');
+                        continue;
+                    }
+
+                    inner.classList.remove('piece-hidden');
+
+                    // 基本スタイル
+                    back.className = "card-back transition-all duration-300 font-[Orbitron] ";
+                    back.style.opacity = "1"; // 透明度を毎回リセット
+                    
+                    if (cellData.isToken) {
+                        back.innerHTML = "＋";
+                        back.className += "neon-yellow z-10"; // 黄色ネオン
+                    } else {
+                        back.innerHTML = cellData.value;
+                        if (cellData.value > 0) {
+                            back.className += "neon-blue"; // 青ネオン
+                        } else {
+                            back.className += "neon-pink"; // ピンクネオン
+                        }
+                    }
+
+                    // ハイライトの適用 (人間のターンのみ)
+                    if (gameState === 'playing' && !cellData.isToken) {
+                        const isHumanTurn = players[currentTurn].type === 'human';
+                        let isHighlight = false;
+                        if (isHumanTurn) {
+                            if (currentTurn === 0 && r === tokenPos.r) isHighlight = true;
+                            if (currentTurn === 1 && c === tokenPos.c) isHighlight = true;
+                        }
+
+                        if (isHighlight) {
+                            // グリーンのターゲットエフェクト
+                            back.className += " ring-2 ring-green-400 ring-offset-2 ring-offset-black highlight-effect cursor-pointer";
+                            card.classList.add('cursor-pointer');
+                            card.classList.remove('cursor-default');
+                        } else {
+                            back.style.opacity = "1"; 
+                            card.classList.remove('cursor-pointer');
+                            card.classList.add('cursor-default');
+                        }
+                    } else {
+                        back.style.opacity = "1";
+                        card.classList.remove('cursor-pointer');
+                        card.classList.add('cursor-default');
+                    }
+                }
+            }
+
+            // パネルのハイライト (枠線発光)
+            if(gameState === 'playing') {
+                if (currentTurn === 0) {
+                    panelUI[0].classList.add('border-cyan-500', 'bg-cyan-900/20', 'shadow-[0_0_20px_rgba(0,255,255,0.2)]');
+                    panelUI[0].classList.remove('bg-black/20');
+                    panelUI[1].classList.remove('border-pink-500', 'bg-pink-900/20', 'shadow-[0_0_20px_rgba(255,0,255,0.2)]');
+                    panelUI[1].classList.add('bg-black/20');
+                } else {
+                    panelUI[1].classList.add('border-pink-500', 'bg-pink-900/20', 'shadow-[0_0_20px_rgba(255,0,255,0.2)]');
+                    panelUI[1].classList.remove('bg-black/20');
+                    panelUI[0].classList.remove('border-cyan-500', 'bg-cyan-900/20', 'shadow-[0_0_20px_rgba(0,255,255,0.2)]');
+                    panelUI[0].classList.add('bg-black/20');
+                }
+            }
+        }
+
+        // --- ターン制御 ---
+        function startTurn() {
+            if (!hasAvailableMoves(currentTurn)) {
+                endGame();
+                return;
+            }
+
+            const p = players[currentTurn];
+            boardHeader.style.opacity = '1';
+            
+            // 色とテキストをターンに合わせて変更
+            if (currentTurn === 0) {
+                boardHeader.className = "mb-2 sm:mb-4 text-base sm:text-xl font-bold h-8 text-cyan-400 transition-opacity duration-300 text-center w-full truncate tracking-widest font-[Orbitron]";
+                boardHeader.style.textShadow = "0 0 10px cyan";
+                boardHeader.innerText = `${p.name} TURN >> SELECT HORIZONTAL`;
+                turnIndicator.innerHTML = `<span class="w-2 h-2 bg-cyan-400 inline-block animate-pulse flex-shrink-0 shadow-[0_0_5px_cyan] mr-2"></span>P1 TURN`;
+                turnIndicator.className = "text-sm sm:text-lg font-bold text-cyan-400 flex items-center gap-2 truncate font-[Orbitron]";
+            } else {
+                boardHeader.className = "mb-2 sm:mb-4 text-base sm:text-xl font-bold h-8 text-pink-400 transition-opacity duration-300 text-center w-full truncate tracking-widest font-[Orbitron]";
+                boardHeader.style.textShadow = "0 0 10px magenta";
+                boardHeader.innerText = `${p.name} TURN >> SELECT VERTICAL`;
+                turnIndicator.innerHTML = `<span class="w-2 h-2 bg-pink-400 inline-block animate-pulse flex-shrink-0 shadow-[0_0_5px_magenta] mr-2"></span>P2 TURN`;
+                turnIndicator.className = "text-sm sm:text-lg font-bold text-pink-400 flex items-center gap-2 truncate font-[Orbitron]";
+            }
+
+            syncBoardDOM();
+
+            if (p.type === 'cpu') {
+                isInputLocked = true;
+                turnIndicator.innerHTML = `<span class="w-2 h-2 bg-yellow-400 inline-block animate-pulse flex-shrink-0 mr-2"></span>CPU COMPUTING...`;
+                turnIndicator.className = "text-sm sm:text-lg font-bold text-yellow-400 flex items-center gap-2 truncate font-[Orbitron]";
+                setTimeout(cpuAction, 2000);
+            } else {
+                isInputLocked = false;
+            }
+        }
+
+        function handleCellClick(r, c) {
+            if (isInputLocked || gameState !== 'playing') return;
+            
+            const cell = board[r][c];
+            if (cell.isEmpty || cell.isToken) return;
+
+            if (currentTurn === 0 && r !== tokenPos.r) return;
+            if (currentTurn === 1 && c !== tokenPos.c) return;
+
+            executeMove(r, c);
+        }
+
+        function executeMove(r, c) {
+            const cell = board[r][c];
+            const p = players[currentTurn];
+            
+            p.score += cell.value;
+            p.history.push(cell.value);
+
+            board[tokenPos.r][tokenPos.c].isEmpty = true;
+            board[tokenPos.r][tokenPos.c].isToken = false;
+            
+            tokenPos = { r, c };
+            board[r][c].isEmpty = false;
+            board[r][c].isToken = true;
+            board[r][c].value = 0;
+
+            isInputLocked = true;
+            syncBoardDOM();
+
+            setTimeout(() => {
+                currentTurn = 1 - currentTurn;
+                startTurn();
+            }, 500);
+        }
+
+        function hasAvailableMoves(turnIndex) {
+            const r = tokenPos.r;
+            const c = tokenPos.c;
+            
+            if (turnIndex === 0) { // 横
+                for (let i = 0; i < 6; i++) {
+                    if (i !== c && !board[r][i].isEmpty && !board[r][i].isToken) return true;
+                }
+            } else { // 縦
+                for (let i = 0; i < 6; i++) {
+                    if (i !== r && !board[i][c].isEmpty && !board[i][c].isToken) return true;
+                }
+            }
+            return false;
+        }
+
+        function getAvailableMoves(turnIndex) {
+            const moves = [];
+            const r = tokenPos.r;
+            const c = tokenPos.c;
+
+            if (turnIndex === 0) {
+                for (let i = 0; i < 6; i++) {
+                    if (i !== c && !board[r][i].isEmpty && !board[r][i].isToken) {
+                        moves.push({ r, c: i, value: board[r][i].value });
+                    }
+                }
+            } else {
+                for (let i = 0; i < 6; i++) {
+                    if (i !== r && !board[i][c].isEmpty && !board[i][c].isToken) {
+                        moves.push({ r: i, c, value: board[i][c].value });
+                    }
+                }
+            }
+            return moves;
+        }
+
+        function cpuAction() {
+            if (gameState !== 'playing') return;
+
+            const moves = getAvailableMoves(currentTurn);
+            if (moves.length === 0) {
+                endGame();
+                return;
+            }
+
+            const mode = players[currentTurn].level;
+            let chosenMove = null;
+
+            if (mode === 'cpu-easy') {
+                // Level 1: 一番大きい数をとる (貪欲法)
+                chosenMove = moves.reduce((max, m) => m.value > max.value ? m : max, moves[0]);
+
+            } else if (mode === 'cpu-normal') {
+                // Level 2: 一手先を読む
+                let bestScore = -Infinity;
+                let bestMoves = [];
+                const nextDir = 1 - currentTurn;
+
+                for (const move of moves) {
+                    const myGain = move.value;
+                    let opponentMaxGain = -Infinity;
+
+                    if (nextDir === 0) { // 次は横
+                        for (let i = 0; i < 6; i++) {
+                            if (i !== move.c && !board[move.r][i].isEmpty && !board[move.r][i].isToken) {
+                                if (board[move.r][i].value > opponentMaxGain) opponentMaxGain = board[move.r][i].value;
+                            }
+                        }
+                    } else { // 次は縦
+                        for (let i = 0; i < 6; i++) {
+                            if (i !== move.r && !board[i][move.c].isEmpty && !board[i][move.c].isToken) {
+                                if (board[i][move.c].value > opponentMaxGain) opponentMaxGain = board[i][move.c].value;
+                            }
+                        }
+                    }
+
+                    if (opponentMaxGain === -Infinity) opponentMaxGain = 0;
+                    
+                    const evalScore = myGain - opponentMaxGain;
+                    
+                    if (evalScore > bestScore) {
+                        bestScore = evalScore;
+                        bestMoves = [move];
+                    } else if (evalScore === bestScore) {
+                        bestMoves.push(move);
+                    }
+                }
+                chosenMove = bestMoves.reduce((max, m) => m.value > max.value ? m : max, bestMoves[0]);
+
+            } else if (mode === 'cpu-hard') {
+                // Level 3: 3手先を読む (Minimax法 depth=3)
+                const cloneBoard = (b) => b.map(row => row.map(cell => ({ ...cell })));
+                
+                const getSimMoves = (b, tPos, dir) => {
+                    const m = [];
+                    if (dir === 0) { // 横
+                        for (let i = 0; i < 6; i++) {
+                            if (i !== tPos.c && !b[tPos.r][i].isEmpty && !b[tPos.r][i].isToken) {
+                                m.push({ r: tPos.r, c: i, value: b[tPos.r][i].value });
+                            }
+                        }
+                    } else { // 縦
+                        for (let i = 0; i < 6; i++) {
+                            if (i !== tPos.r && !b[i][tPos.c].isEmpty && !b[i][tPos.c].isToken) {
+                                m.push({ r: i, c: tPos.c, value: b[i][tPos.c].value });
+                            }
+                        }
+                    }
+                    return m;
+                };
+
+                const minimax = (simBoard, simToken, depth, isMax, alpha, beta, scoreDiff) => {
+                    if (depth === 0) return scoreDiff;
+
+                    const currentDir = isMax ? currentTurn : (1 - currentTurn); 
+                    const possibleMoves = getSimMoves(simBoard, simToken, currentDir);
+
+                    if (possibleMoves.length === 0) return scoreDiff;
+
+                    if (isMax) {
+                        let maxEval = -Infinity;
+                        for (const mv of possibleMoves) {
+                            const nextBoard = cloneBoard(simBoard);
+                            nextBoard[simToken.r][simToken.c].isEmpty = true;
+                            nextBoard[simToken.r][simToken.c].isToken = false;
+                            nextBoard[mv.r][mv.c].isToken = true;
+                            nextBoard[mv.r][mv.c].isEmpty = false;
+
+                            const evalVal = minimax(nextBoard, {r: mv.r, c: mv.c}, depth - 1, false, alpha, beta, scoreDiff + mv.value);
+                            maxEval = Math.max(maxEval, evalVal);
+                            alpha = Math.max(alpha, evalVal);
+                            if (beta <= alpha) break;
+                        }
+                        return maxEval;
+                    } else {
+                        let minEval = Infinity;
+                        for (const mv of possibleMoves) {
+                            const nextBoard = cloneBoard(simBoard);
+                            nextBoard[simToken.r][simToken.c].isEmpty = true;
+                            nextBoard[simToken.r][simToken.c].isToken = false;
+                            nextBoard[mv.r][mv.c].isToken = true;
+                            nextBoard[mv.r][mv.c].isEmpty = false;
+
+                            const evalVal = minimax(nextBoard, {r: mv.r, c: mv.c}, depth - 1, true, alpha, beta, scoreDiff - mv.value);
+                            minEval = Math.min(minEval, evalVal);
+                            beta = Math.min(beta, evalVal);
+                            if (beta <= alpha) break;
+                        }
+                        return minEval;
+                    }
+                };
+
+                let bestVal = -Infinity;
+                let bestMoves = [];
+                
+                for (const move of moves) {
+                    const simBoard = cloneBoard(board);
+                    simBoard[tokenPos.r][tokenPos.c].isEmpty = true;
+                    simBoard[tokenPos.r][tokenPos.c].isToken = false;
+                    simBoard[move.r][move.c].isToken = true;
+                    simBoard[move.r][move.c].isEmpty = false;
+
+                    const val = minimax(simBoard, {r: move.r, c: move.c}, 2, false, -Infinity, Infinity, move.value);
+
+                    if (val > bestVal) {
+                        bestVal = val;
+                        bestMoves = [move];
+                    } else if (val === bestVal) {
+                        bestMoves.push(move);
+                    }
+                }
+                chosenMove = bestMoves.reduce((max, m) => m.value > max.value ? m : max, bestMoves[0]);
+            }
+
+            if (chosenMove) {
+                executeMove(chosenMove.r, chosenMove.c);
+            }
+        }
+
+        // --- ゲーム終了 ---
+        function endGame() {
+            gameState = 'gameover';
+            isInputLocked = true;
+            boardHeader.style.opacity = '0';
+            turnIndicator.innerHTML = `<span class="w-3 h-3 bg-red-500 inline-block mr-2 shadow-[0_0_10px_red]"></span>SESSION TERMINATED`;
+            turnIndicator.className = "text-red-500 font-bold font-[Orbitron] tracking-widest";
+            syncBoardDOM();
+
+            const score1 = players[0].score;
+            const score2 = players[1].score;
+            const p1Name = players[0].name;
+            const p2Name = players[1].name;
+            
+            let p1Class = "border-slate-700 bg-slate-800/50 opacity-60 grayscale";
+            let p2Class = "border-slate-700 bg-slate-800/50 opacity-60 grayscale";
+            let p1Status = "LOSE";
+            let p2Status = "LOSE";
+            let p1StatusColor = "text-slate-500";
+            let p2StatusColor = "text-slate-500";
+            let titleText = "DRAW GAME";
+            let titleClass = "text-yellow-400";
+
+            if (score1 > score2) {
+                p1Class = "border-cyan-500 bg-cyan-900/40 shadow-[0_0_30px_rgba(0,255,255,0.2)] scale-105 z-10 ring-1 ring-cyan-400";
+                p1Status = "WINNER";
+                p1StatusColor = "text-cyan-400 text-shadow-neon";
+                titleText = `${p1Name} WINS`;
+                titleClass = "text-cyan-400 glitch-text";
+            } else if (score2 > score1) {
+                p2Class = "border-pink-500 bg-pink-900/40 shadow-[0_0_30px_rgba(255,0,255,0.2)] scale-105 z-10 ring-1 ring-pink-400";
+                p2Status = "WINNER";
+                p2StatusColor = "text-pink-400 text-shadow-neon";
+                titleText = `${p2Name} WINS`;
+                titleClass = "text-pink-400 glitch-text";
+            } else {
+                p1Class = "border-yellow-600 bg-yellow-900/20";
+                p2Class = "border-yellow-600 bg-yellow-900/20";
+                p1Status = "DRAW";
+                p2Status = "DRAW";
+                p1StatusColor = "text-yellow-400";
+                p2StatusColor = "text-yellow-400";
+            }
+
+            const content = `
+                <div class="flex flex-col items-center w-full">
+                    <h2 class="text-3xl sm:text-5xl font-black mb-2 font-[Orbitron] tracking-widest ${titleClass}">${titleText}</h2>
+                    <p class="text-xs sm:text-sm text-slate-400 font-mono mb-8 tracking-[0.5em]">/// SESSION RESULT ///</p>
+                    
+                    <div class="flex flex-row justify-center items-stretch gap-3 sm:gap-6 mb-8 w-full max-w-xl">
+                        <div class="flex-1 p-4 sm:p-6 rounded-xl border-2 flex flex-col items-center justify-center transition-all duration-500 ${p1Class}">
+                            <div class="text-[10px] sm:text-xs font-bold mb-3 font-mono text-slate-400 border border-slate-600 px-2 py-0.5 rounded bg-black/50">PLAYER 1</div>
+                            <div class="text-4xl sm:text-6xl font-black mb-2 font-[Orbitron] text-white tracking-widest">${score1}</div>
+                            <div class="text-sm sm:text-lg font-bold tracking-[0.2em] font-[Orbitron] ${p1StatusColor}">${p1Status}</div>
+                        </div>
+
+                        <div class="flex flex-col justify-center items-center">
+                            <div class="h-full w-px bg-gradient-to-b from-transparent via-slate-600 to-transparent"></div>
+                        </div>
+
+                        <div class="flex-1 p-4 sm:p-6 rounded-xl border-2 flex flex-col items-center justify-center transition-all duration-500 ${p2Class}">
+                            <div class="text-[10px] sm:text-xs font-bold mb-3 font-mono text-slate-400 border border-slate-600 px-2 py-0.5 rounded bg-black/50">PLAYER 2</div>
+                            <div class="text-4xl sm:text-6xl font-black mb-2 font-[Orbitron] text-white tracking-widest">${score2}</div>
+                            <div class="text-sm sm:text-lg font-bold tracking-[0.2em] font-[Orbitron] ${p2StatusColor}">${p2Status}</div>
+                        </div>
+                    </div>
+
+                    <button onclick="showMenu(); hideOverlay();" class="group relative px-10 py-3 bg-transparent overflow-hidden rounded">
+                        <div class="absolute inset-0 w-0 bg-cyan-500 transition-all duration-[250ms] ease-out group-hover:w-full opacity-20"></div>
+                        <div class="absolute inset-0 border border-cyan-500/50 rounded shadow-[0_0_15px_rgba(0,255,255,0.2)] group-hover:shadow-[0_0_25px_cyan] group-hover:border-cyan-400 transition-all"></div>
+                        <span class="relative text-cyan-400 group-hover:text-white font-bold tracking-[0.2em] font-[Orbitron] transition-colors">>> RETURN TO MENU</span>
+                    </button>
+                </div>
+            `;
+
+            const overlayContent = document.getElementById('overlay-content');
+            overlayContent.innerHTML = content;
+            overlayContent.className = "hud-panel px-4 py-8 sm:px-8 sm:py-10 text-center transform scale-90 transition-transform duration-300 mx-4 max-w-3xl w-full border border-slate-600 bg-slate-900/95 shadow-[0_0_50px_rgba(0,0,0,0.8)]";
+
+            setTimeout(() => {
+                showOverlay(); 
+                overlay.classList.remove('pointer-events-none');
+            }, 1000);
+        }
+
+        function showOverlay(title, desc) {
+            const overlayContent = document.getElementById('overlay-content');
+            
+            if (title && desc) {
+                overlayContent.className = "hud-panel px-8 sm:px-10 py-6 sm:py-8 text-center transform scale-90 transition-transform duration-300 mx-4 max-w-md w-full border border-cyan-500";
+                overlayContent.innerHTML = `
+                    <h2 id="overlay-title" class="text-2xl sm:text-3xl font-black text-white mb-2 font-[Orbitron] tracking-widest">${title}</h2>
+                    <p id="overlay-desc" class="text-cyan-400 text-base sm:text-lg font-bold font-mono">${desc}</p>
+                `;
+            }
+
+            overlay.style.display = 'flex';
+            overlay.classList.remove('pointer-events-none');
+            setTimeout(() => {
+                overlay.classList.remove('opacity-0');
+                overlay.firstElementChild.classList.remove('scale-100');
+                overlay.firstElementChild.classList.add('scale-100');
+            }, 10);
+        }
+
+        function hideOverlay() {
+            overlay.classList.add('opacity-0');
+            overlay.firstElementChild.classList.remove('scale-100');
+            overlay.firstElementChild.classList.add('scale-90');
+            overlay.classList.add('pointer-events-none');
+            setTimeout(() => {
+                overlay.style.display = 'none';
+            }, 300);
+        }
+
+        initDOM();
+        showMenu();
+
+    </script>
+</body>
+</html>
